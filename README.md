@@ -131,10 +131,13 @@ More detail: [Team Sync](project-kit/tools/team-sync/README.md) and
 - While Rojo is connected, edit in your code editor. Script edits made in Studio wait until you
   disconnect, and Rojo can overwrite them.
 - Every save is shared with your team, including unfinished code.
+- Stop Team Sync with Ctrl+C so your last edits upload first. If you just close the window, they
+  upload the next time you start it.
 - A script's Enabled setting is not carried over. Scripts with a RunContext of Client or Server are
   skipped, unless your project sets `emitLegacyScripts` to false.
 - When Studio syncs directly, `globIgnorePaths` and nested project files are not read.
-- It has been used on a Mac. The Windows starter has not been tried by hand yet, so reports are welcome.
+- It has been used by hand on a Mac. Team Sync's automated tests also run on Windows and Linux, but the
+  Windows starter and plugin have not been tried by hand there yet, so reports are welcome.
 
 ## Help out
 

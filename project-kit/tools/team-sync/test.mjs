@@ -137,8 +137,15 @@ try {
 
 	edit("ann", "A.luau", "v7 = 7", "v7 = 700");
 	await stop(ann);
-	assert(git(hub, "show", "main:src/A.luau").includes("700"));
-	console.log("ok  stopping uploads the last edit");
+	if (process.platform === "win32") {
+		// Windows cannot send Ctrl+C to another process, so stop() ended it abruptly,
+		// like closing the window. The edit must then go up at the next start.
+		ann = start("Ann", ["--yes"], path.join(base, "ann"));
+		await until("an edit from just before a sudden stop uploads next time", () => git(hub, "show", "main:src/A.luau").includes("700"));
+	} else {
+		assert(git(hub, "show", "main:src/A.luau").includes("700"));
+		console.log("ok  stopping uploads the last edit");
+	}
 	bob.stdin.write("yes\n");
 	await until("everyone ends up the same", () => read("bob", "A.luau") === read("ann", "A.luau"));
 	console.log("\nAll passed");
