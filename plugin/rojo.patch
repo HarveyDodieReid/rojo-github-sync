@@ -1,0 +1,887 @@
+diff --git a/plugin/src/App/Components/GitHubStatus.lua b/plugin/src/App/Components/GitHubStatus.lua
+new file mode 100644
+index 0000000..2d73b50
+--- /dev/null
++++ b/plugin/src/App/Components/GitHubStatus.lua
+@@ -0,0 +1,186 @@
++-- The GitHub mark with a spinner, tick or warning beside it, fed by GitHub/Window.
++local AssetService = game:GetService("AssetService")
++
++local Rojo = script:FindFirstAncestor("Rojo")
++local Plugin = Rojo.Plugin
++local Packages = Rojo.Packages
++
++local Roact = require(Packages.Roact)
++
++local Assets = require(Plugin.Assets)
++local Theme = require(Plugin.App.Theme)
++local Spinner = require(Plugin.App.Components.Spinner)
++local Window = require(Rojo.GitHub.Window)
++
++local e = Roact.createElement
++
++local DONE = Color3.fromRGB(63, 185, 80)
++
++-- GitHub's own mark (Octicons mark-github, MIT) as 64x64 opacity, one hex digit a
++-- pixel, so the plugin needs no uploaded image.
++local MARK_SIZE = 64
++local MARK = table.concat({
++	"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
++	"00000000000000000000000000012455544210000000000000000000000000000000000000000000000000036aceffffffffec96200000000000000000000000",
++	"0000000000000000000027cffffffffffffffffffc72000000000000000000000000000000000000004afffffffffffffffffffffffe93000000000000000000",
++	"00000000000000003affffffffffffffffffffffffffffa200000000000000000000000000000008fffffffffffffffffffffffffffffffe7000000000000000",
++	"00000000000003cffffffffffffffffffffffffffffffffffb200000000000000000000000005effffffffffffffffffffffffffffffffffffe4000000000000",
++	"000000000007ffffffffffffffffffffffffffffffffffffffff60000000000000000000008ffffffffffffffffffffffffffffffffffffffffff70000000000",
++	"0000000007ffffffffffffffffffffffffffffffffffffffffffff6000000000000000006ffffffffffffffffffffffffffffffffffffffffffffff500000000",
++	"00000003fffffffffffffffffffffffffffffffffffffffffffffffe300000000000001dfffffffffbceffffffffffffffffffffffffecbfffffffffd1000000",
++	"0000009fffffffff900149fffffffffffffffffffe94100afffffffff9000000000004ffffffffff6000003bffdb98766779bdffa2000006ffffffffff300000",
++	"00000cffffffffff40000000531000000000003400000004ffffffffffc0000000005fffffffffff30000000000000000000000000000003fffffffffff50000",
++	"0000cfffffffffff30000000000000000000000000000003fffffffffffc00000004ffffffffffff30000000000000000000000000000004ffffffffffff4000",
++	"000affffffffffff50000000000000000000000000000007ffffffffffffa000001effffffffffff80000000000000000000000000000009ffffffffffffe100",
++	"005ffffffffffffe20000000000000000000000000000002effffffffffff50000affffffffffff7000000000000000000000000000000007ffffffffffff900",
++	"00dfffffffffffe1000000000000000000000000000000001dfffffffffffd0002ffffffffffff900000000000000000000000000000000008ffffffffffff20",
++	"04ffffffffffff400000000000000000000000000000000004ffffffffffff4006fffffffffffe100000000000000000000000000000000001efffffffffff60",
++	"08fffffffffffd000000000000000000000000000000000000dfffffffffff8009fffffffffffc000000000000000000000000000000000000cfffffffffff90",
++	"0afffffffffffc000000000000000000000000000000000000cfffffffffffa00afffffffffffd000000000000000000000000000000000000dfffffffffffa0",
++	"09fffffffffffe100000000000000000000000000000000001efffffffffff9009ffffffffffff300000000000000000000000000000000003ffffffffffff90",
++	"08ffffffffffff800000000000000000000000000000000008ffffffffffff8006ffffffffffffd0000000000000000000000000000000000dffffffffffff60",
++	"04fffffffffffff6000000000000000000000000000000006fffffffffffff4002fffffffffffffe10000000000000000000000000000001efffffffffffff20",
++	"00cfffffffffffffa000000000000000000000000000000bfffffffffffffc00009ffffffffffffff900000000000000000000000000009ffffffffffffff900",
++	"005fffffffffffffff900000000000000000000000001afffffffffffffff500001efffffffffffffffc300000000000000000000005dfffffffffffffffe100",
++	"0009fffffffcbdfffffff930000000000000000004bfffffffffffffffff90000003fffffd20017ffffffffb7320000000000358dfffffffffffffffffff3000",
++	"0000bffffd520005ffffffffffa1000000001bfffffffffffffffffffffb000000004ffffffe50006ffffffffb100000000000cffffffffffffffffffff40000",
++	"00000affffffe2000affffffc10000000000003fffffffffffffffffffb00000000002effffff80000affffa100000000000000bffffffffffffffffff200000",
++	"0000007ffffffe10000477400000000000000006fffffffffffffffff70000000000000bffffff80000000000000000000000003ffffffffffffffffb0000000",
++	"00000001dffffff3000000000000000000000001effffffffffffffe20000000000000003efffffd300000000000000000000001effffffffffffff300000000",
++	"0000000004efffffe60000000000000000000001efffffffffffff500000000000000000004effffffd9767b5000000000000001effffffffffff50000000000",
++	"000000000003dfffffffffff5000000000000001effffffffffe4000000000000000000000001bffffffffff5000000000000001efffffffffc2000000000000",
++	"000000000000007fffffffff5000000000000001effffffff9100000000000000000000000000003bfffffff5000000000000001effffffc4000000000000000",
++	"000000000000000005bfffff3000000000000000dffffd60000000000000000000000000000000000004aee800000000000000004deb51000000000000000000",
++	"00000000000000000000011000000000000000000110000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
++})
++
++-- One image shared by every icon. False when this Studio cannot make one.
++local mark: any = nil
++local function getMark(): any
++	if mark == nil then
++		local ok, result = pcall(function()
++			local pixels = buffer.create(MARK_SIZE * MARK_SIZE * 4)
++			buffer.fill(pixels, 0, 255) -- white, so ImageColor3 can tint it
++			for i = 1, #MARK do
++				buffer.writeu8(pixels, i * 4 - 1, (tonumber(string.sub(MARK, i, i), 16) :: number) * 17)
++			end
++			local size = Vector2.new(MARK_SIZE, MARK_SIZE)
++			local image = AssetService:CreateEditableImage({ Size = size })
++			image:WritePixelsBuffer(Vector2.zero, size, pixels)
++			return Content.fromObject(image)
++		end)
++		mark = if ok then result else false
++	end
++	return mark
++end
++
++-- Status: "syncing", "synced", "problem" or "off"
++local function StatusIcon(props)
++	local size = props.size or 16
++	return Theme.with(function(theme)
++		local badge = nil
++		if props.status == "syncing" then
++			badge = e(Spinner, {
++				size = UDim2.fromOffset(size - 2, size - 2),
++				transparency = props.transparency,
++				layoutOrder = 2,
++			})
++		elseif props.status == "synced" then
++			badge = e("ImageLabel", {
++				Image = Assets.Images.Icons.Checkmark,
++				ImageColor3 = DONE,
++				ImageTransparency = props.transparency,
++				Size = UDim2.fromOffset(size, size),
++				LayoutOrder = 2,
++				BackgroundTransparency = 1,
++			})
++		else
++			badge = e("ImageLabel", {
++				Image = Assets.Images.Icons.Exclamation,
++				ImageColor3 = theme.Diff.Warning,
++				ImageTransparency = props.transparency,
++				Size = UDim2.fromOffset(size / 4, size),
++				LayoutOrder = 2,
++				BackgroundTransparency = 1,
++			})
++		end
++
++		return e("Frame", {
++			Size = UDim2.fromOffset(size * 2 + 4, size),
++			LayoutOrder = props.layoutOrder,
++			BackgroundTransparency = 1,
++		}, {
++			Layout = e("UIListLayout", {
++				FillDirection = Enum.FillDirection.Horizontal,
++				VerticalAlignment = Enum.VerticalAlignment.Center,
++				SortOrder = Enum.SortOrder.LayoutOrder,
++				Padding = UDim.new(0, 4),
++			}),
++			Mark = if getMark()
++				then e("ImageLabel", {
++					ImageContent = getMark(),
++					ImageColor3 = props.color or theme.TextColor,
++					ImageTransparency = props.transparency,
++					Size = UDim2.fromOffset(size, size),
++					LayoutOrder = 1,
++					BackgroundTransparency = 1,
++				})
++				else e("TextLabel", {
++					Text = "GH",
++					FontFace = theme.Font.Bold,
++					TextSize = size * 0.7,
++					TextColor3 = props.color or theme.TextColor,
++					TextTransparency = props.transparency,
++					Size = UDim2.fromOffset(size, size),
++					LayoutOrder = 1,
++					BackgroundTransparency = 1,
++				}),
++			Badge = badge,
++		})
++	end)
++end
++
++-- Redraws `render(sync)` whenever the sync state changes.
++local Watcher = Roact.Component:extend("GitHubWatcher")
++
++function Watcher:init()
++	self:setState({ sync = Window.sync() })
++end
++
++function Watcher:didMount()
++	self.stop = Window.onSync(function(sync)
++		self:setState({ sync = sync })
++	end)
++	self:setState({ sync = Window.sync() })
++end
++
++function Watcher:willUnmount()
++	self.stop()
++end
++
++function Watcher:render()
++	return self.props.render(self.state.sync)
++end
++
++-- For one script, by its place in the game such as "ServerScriptService/Main".
++local function ScriptStatus(props)
++	return e(Watcher, {
++		render = function(sync)
++			local status = Window.scriptStatus(sync, props.place)
++			return if status == "off"
++				then nil
++				else e(StatusIcon, {
++					size = 14,
++					status = status,
++					transparency = props.transparency,
++					layoutOrder = props.layoutOrder,
++				})
++		end,
++	})
++end
++
++return {
++	Icon = StatusIcon,
++	Watcher = Watcher,
++	Script = ScriptStatus,
++}
+diff --git a/plugin/src/App/Components/PatchVisualizer/DomLabel.lua b/plugin/src/App/Components/PatchVisualizer/DomLabel.lua
+index bc9b110..5046d0a 100644
+--- a/plugin/src/App/Components/PatchVisualizer/DomLabel.lua
++++ b/plugin/src/App/Components/PatchVisualizer/DomLabel.lua
+@@ -16,6 +16,7 @@ local e = Roact.createElement
+ local ChangeList = require(script.Parent.ChangeList)
+ local Tooltip = require(Plugin.App.Components.Tooltip)
+ local ClassIcon = require(Plugin.App.Components.ClassIcon)
++local GitHubStatus = require(Plugin.App.Components.GitHubStatus)
+ 
+ local Expansion = Roact.Component:extend("Expansion")
+ 
+@@ -273,6 +274,13 @@ function DomLabel:render()
+ 						LayoutOrder = 6,
+ 					})
+ 					else nil,
++				GitHub = if props.gitHubPlace
++					then e(GitHubStatus.Script, {
++						place = props.gitHubPlace,
++						transparency = props.transparency,
++						layoutOrder = 10,
++					})
++					else nil,
+ 			}),
+ 			LineGuides = e("Folder", nil, lineGuides),
+ 		})
+diff --git a/plugin/src/App/Components/PatchVisualizer/init.lua b/plugin/src/App/Components/PatchVisualizer/init.lua
+index 3e600dc..932b3e7 100644
+--- a/plugin/src/App/Components/PatchVisualizer/init.lua
++++ b/plugin/src/App/Components/PatchVisualizer/init.lua
+@@ -60,6 +60,7 @@ function PatchVisualizer:render()
+ 	if patchTree then
+ 		local elementTotal = patchTree:getCount()
+ 		local depthsComplete = {}
++		local names = {}
+ 		local function drawNode(node, depth)
+ 			elementIndex += 1
+ 
+@@ -74,6 +75,10 @@ function PatchVisualizer:render()
+ 				end
+ 			end
+ 
++			-- Where this sits in the game, which is how Team Sync names scripts
++			names[depth] = if node.className == "DataModel" then "" else node.name
++			local place = string.gsub(table.concat(names, "/", 1, depth), "^/+", "")
++
+ 			local elementHeight, setElementHeight = Roact.createBinding(24)
+ 			elementHeights[elementIndex] = elementHeight
+ 			scrollElements[elementIndex] = e(DomLabel, {
+@@ -96,6 +101,11 @@ function PatchVisualizer:render()
+ 				name = node.name,
+ 				changeInfo = node.changeInfo,
+ 				changeList = node.changeList,
++				gitHubPlace = if self.props.showGitHub
++						and node.patchType
++						and string.find(node.className, "Script$")
++					then place
++					else nil,
+ 			})
+ 
+ 			if isFinalChild then
+diff --git a/plugin/src/App/Components/Spinner.lua b/plugin/src/App/Components/Spinner.lua
+index f09ea77..361c16d 100644
+--- a/plugin/src/App/Components/Spinner.lua
++++ b/plugin/src/App/Components/Spinner.lua
+@@ -26,7 +26,7 @@ function Spinner:render()
+ 			ImageColor3 = theme.Spinner.BackgroundColor,
+ 			ImageTransparency = self.props.transparency,
+ 
+-			Size = UDim2.new(0, 24, 0, 24),
++			Size = self.props.size or UDim2.new(0, 24, 0, 24),
+ 			Position = self.props.position,
+ 			AnchorPoint = self.props.anchorPoint,
+ 
+diff --git a/plugin/src/App/StatusPages/Connected.lua b/plugin/src/App/StatusPages/Connected.lua
+index 2a48936..439419c 100644
+--- a/plugin/src/App/StatusPages/Connected.lua
++++ b/plugin/src/App/StatusPages/Connected.lua
+@@ -15,6 +15,7 @@ local IconButton = require(Plugin.App.Components.IconButton)
+ local TextButton = require(Plugin.App.Components.TextButton)
+ local BorderedContainer = require(Plugin.App.Components.BorderedContainer)
+ local Tooltip = require(Plugin.App.Components.Tooltip)
++local GitHubStatus = require(Plugin.App.Components.GitHubStatus)
+ local PatchVisualizer = require(Plugin.App.Components.PatchVisualizer)
+ local StringDiffVisualizer = require(Plugin.App.Components.StringDiffVisualizer)
+ local TableDiffVisualizer = require(Plugin.App.Components.TableDiffVisualizer)
+@@ -188,8 +189,43 @@ function ChangesViewer:render()
+ 				}),
+ 			}),
+ 
++			GitHub = e(GitHubStatus.Watcher, {
++				render = function(sync)
++					return e("Frame", {
++						Size = UDim2.new(1, -20, 0, 20),
++						Position = UDim2.new(0, 10, 0, 48),
++						BackgroundTransparency = 1,
++					}, {
++						Icon = e(GitHubStatus.Icon, {
++							size = 18,
++							status = sync.state,
++							transparency = self.props.transparency,
++						}),
++						Text = e("TextLabel", {
++							Text = sync.text,
++							FontFace = theme.Font.Main,
++							TextSize = theme.TextSize.Body,
++							TextColor3 = if sync.state == "off" or sync.state == "problem"
++								then theme.Diff.Warning
++								else theme.TextColor,
++							TextTransparency = self.props.transparency,
++							TextXAlignment = Enum.TextXAlignment.Left,
++							TextTruncate = Enum.TextTruncate.AtEnd,
++							Size = UDim2.new(1, -48, 1, 0),
++							Position = UDim2.new(0, 48, 0, 0),
++							BackgroundTransparency = 1,
++						}, {
++							Tip = e(Tooltip.Trigger, {
++								text = sync.text,
++							}),
++						}),
++					})
++				end,
++			}),
++
+ 			Patch = e(PatchVisualizer, {
+-				size = UDim2.new(1, -10, 1, -65),
++				showGitHub = true,
++				size = UDim2.new(1, -10, 1, -83),
+ 				position = UDim2.new(0, 5, 1, -5),
+ 				anchorPoint = Vector2.new(0, 1),
+ 				transparency = self.props.transparency,
+@@ -419,15 +455,26 @@ function ConnectedPage:render()
+ 							AutomaticSize = Enum.AutomaticSize.X,
+ 							LayoutOrder = 1,
+ 						}),
+-						Icon = e("ImageLabel", {
+-							BackgroundTransparency = 1,
+-							Image = if syncWarning
+-								then Assets.Images.Icons.SyncWarning
+-								else Assets.Images.Icons.SyncSuccess,
+-							ImageColor3 = if syncWarning then theme.Diff.Warning else theme.Header.VersionColor,
+-							ImageTransparency = self.props.transparency,
+-							Size = UDim2.new(0, 24, 0, 24),
+-							LayoutOrder = 2,
++						Icon = if syncWarning
++							then e("ImageLabel", {
++								BackgroundTransparency = 1,
++								Image = Assets.Images.Icons.SyncWarning,
++								ImageColor3 = theme.Diff.Warning,
++								ImageTransparency = self.props.transparency,
++								Size = UDim2.new(0, 24, 0, 24),
++								LayoutOrder = 2,
++							})
++							else nil,
++						GitHub = e(GitHubStatus.Watcher, {
++							render = function(sync)
++								return e(GitHubStatus.Icon, {
++									size = 16,
++									status = sync.state,
++									color = theme.Header.VersionColor,
++									transparency = self.props.transparency,
++									layoutOrder = 3,
++								})
++							end,
+ 						}),
+ 					}),
+ 				}),
+@@ -460,11 +507,23 @@ function ConnectedPage:render()
+ 					}),
+ 				}),
+ 
++				GitHub = e(TextButton, {
++					text = "GitHub",
++					style = "Bordered",
++					transparency = self.props.transparency,
++					layoutOrder = 2,
++					onClick = self.props.onOpenGitHub,
++				}, {
++					Tip = e(Tooltip.Trigger, {
++						text = "See what has reached GitHub",
++					}),
++				}),
++
+ 				Disconnect = e(TextButton, {
+ 					text = "Disconnect",
+ 					style = "Solid",
+ 					transparency = self.props.transparency,
+-					layoutOrder = 2,
++					layoutOrder = 3,
+ 					onClick = self.props.onDisconnect,
+ 				}, {
+ 					Tip = e(Tooltip.Trigger, {
+diff --git a/plugin/src/App/StatusPages/GitHub.lua b/plugin/src/App/StatusPages/GitHub.lua
+new file mode 100644
+index 0000000..590bd71
+--- /dev/null
++++ b/plugin/src/App/StatusPages/GitHub.lua
+@@ -0,0 +1,251 @@
++local Rojo = script:FindFirstAncestor("Rojo")
++local Plugin = Rojo.Plugin
++local Packages = Rojo.Packages
++
++local Roact = require(Packages.Roact)
++
++local Assets = require(Plugin.Assets)
++local Theme = require(Plugin.App.Theme)
++local getTextBoundsAsync = require(Plugin.App.getTextBoundsAsync)
++local BorderedContainer = require(Plugin.App.Components.BorderedContainer)
++local IconButton = require(Plugin.App.Components.IconButton)
++local ScrollingFrame = require(Plugin.App.Components.ScrollingFrame)
++local TextButton = require(Plugin.App.Components.TextButton)
++local Tooltip = require(Plugin.App.Components.Tooltip)
++local Window = require(Rojo.GitHub.Window)
++
++local e = Roact.createElement
++
++local function Navbar(props)
++	return Theme.with(function(theme)
++		return e("Frame", {
++			Size = UDim2.new(1, 0, 0, 46),
++			BackgroundTransparency = 1,
++		}, {
++			Back = e(IconButton, {
++				icon = Assets.Images.Icons.Back,
++				iconSize = 24,
++				color = theme.Settings.Navbar.BackButtonColor,
++				transparency = props.transparency,
++				position = UDim2.new(0, 0, 0.5, 0),
++				anchorPoint = Vector2.new(0, 0.5),
++				onClick = props.onBack,
++			}, {
++				Tip = e(Tooltip.Trigger, {
++					text = "Back",
++				}),
++			}),
++			Text = e("TextLabel", {
++				Text = "GitHub",
++				FontFace = theme.Font.Thin,
++				TextSize = theme.TextSize.Large,
++				TextColor3 = theme.Settings.Navbar.TextColor,
++				TextTransparency = props.transparency,
++				Size = UDim2.new(1, 0, 1, 0),
++				BackgroundTransparency = 1,
++			}),
++		})
++	end)
++end
++
++local function Text(props)
++	return Theme.with(function(theme)
++		local tone = props.item.tone
++		return e("TextLabel", {
++			Text = props.item.text,
++			FontFace = if tone == "bold" then theme.Font.Bold else theme.Font.Thin,
++			TextSize = if tone == "bold" then theme.TextSize.Large else theme.TextSize.Body,
++			TextColor3 = if tone == "dim"
++				then theme.SubTextColor
++				elseif tone == "warn" then theme.Diff.Warning
++				else theme.TextColor,
++			TextTransparency = props.transparency,
++			TextWrapped = true,
++			TextXAlignment = Enum.TextXAlignment.Left,
++			Size = UDim2.new(1, 0, 0, 0),
++			AutomaticSize = Enum.AutomaticSize.Y,
++			LayoutOrder = props.layoutOrder,
++			BackgroundTransparency = 1,
++		})
++	end)
++end
++
++local function Field(props)
++	return Theme.with(function(theme)
++		return e(BorderedContainer, {
++			transparency = props.transparency,
++			size = UDim2.new(1, 0, 0, 36),
++			layoutOrder = props.layoutOrder,
++		}, {
++			Input = e("TextBox", {
++				Text = props.item.text,
++				PlaceholderText = props.item.hint,
++				FontFace = theme.Font.Code,
++				TextSize = theme.TextSize.Medium,
++				TextColor3 = theme.AddressEntry.TextColor,
++				PlaceholderColor3 = theme.AddressEntry.PlaceholderColor,
++				TextTransparency = props.transparency,
++				TextXAlignment = Enum.TextXAlignment.Left,
++				ClearTextOnFocus = false,
++				ClipsDescendants = true,
++				Size = UDim2.new(1, -24, 1, 0),
++				Position = UDim2.new(0, 12, 0, 0),
++				BackgroundTransparency = 1,
++				[Roact.Change.Text] = function(object)
++					Window.type(props.item.key, object.Text)
++				end,
++			}),
++		})
++	end)
++end
++
++local Box = Roact.Component:extend("GitHubBox")
++
++function Box:init()
++	self.height, self.setHeight = Roact.createBinding(0)
++	self.width = 0
++end
++
++function Box:measure(theme)
++	if self.width > 0 then
++		self.setHeight(getTextBoundsAsync(self.props.item.text, theme.Font.Code, theme.TextSize.Small, self.width).Y)
++	end
++end
++
++function Box:render()
++	return Theme.with(function(theme)
++		self:measure(theme)
++		return e(BorderedContainer, {
++			transparency = self.props.transparency,
++			size = self.height:map(function(value)
++				return UDim2.new(1, 0, 0, value + 20)
++			end),
++			layoutOrder = self.props.layoutOrder,
++		}, {
++			Lines = e("TextLabel", {
++				Text = self.props.item.text,
++				FontFace = theme.Font.Code,
++				TextSize = theme.TextSize.Small,
++				TextColor3 = theme.TextColor,
++				TextTransparency = self.props.transparency,
++				TextWrapped = true,
++				TextXAlignment = Enum.TextXAlignment.Left,
++				Size = UDim2.new(1, -24, 1, 0),
++				Position = UDim2.new(0, 12, 0, 0),
++				BackgroundTransparency = 1,
++				[Roact.Change.AbsoluteSize] = function(object)
++					if object.AbsoluteSize.X ~= self.width then
++						self.width = object.AbsoluteSize.X
++						self:measure(theme)
++					end
++				end,
++			}),
++		})
++	end)
++end
++
++local function Buttons(props)
++	local children = {
++		Layout = e("UIListLayout", {
++			HorizontalAlignment = Enum.HorizontalAlignment.Right,
++			FillDirection = Enum.FillDirection.Horizontal,
++			SortOrder = Enum.SortOrder.LayoutOrder,
++			Padding = UDim.new(0, 10),
++		}),
++	}
++	for index, button in props.item.buttons do
++		children[button.text] = e(TextButton, {
++			text = button.text,
++			style = if button.main then "Solid" else "Bordered",
++			transparency = props.transparency,
++			layoutOrder = index,
++			onClick = button.onClick,
++		})
++	end
++	return e("Frame", {
++		Size = UDim2.new(1, 0, 0, 34),
++		LayoutOrder = props.layoutOrder,
++		BackgroundTransparency = 1,
++	}, children)
++end
++
++local KINDS = {
++	text = Text,
++	field = Field,
++	box = Box,
++	buttons = Buttons,
++}
++
++local GitHubPage = Roact.Component:extend("GitHubPage")
++
++function GitHubPage:init()
++	self.contentSize, self.setContentSize = Roact.createBinding(Vector2.new(0, 0))
++	self.cardHost = Roact.createRef()
++	self:setState({ version = 0 })
++end
++
++function GitHubPage:didMount()
++	Window.setCardHost(self.cardHost:getValue())
++	Window.subscribe(function()
++		self:setState(function(state)
++			return { version = state.version + 1 }
++		end)
++	end)
++end
++
++function GitHubPage:willUnmount()
++	Window.setCardHost(nil)
++	Window.subscribe(nil)
++end
++
++function GitHubPage:render()
++	local content = {
++		Layout = e("UIListLayout", {
++			SortOrder = Enum.SortOrder.LayoutOrder,
++			Padding = UDim.new(0, 10),
++			[Roact.Change.AbsoluteContentSize] = function(object)
++				self.setContentSize(object.AbsoluteContentSize + Vector2.new(0, 20))
++			end,
++		}),
++		Padding = e("UIPadding", {
++			PaddingTop = UDim.new(0, 6),
++			PaddingLeft = UDim.new(0, 12),
++			PaddingRight = UDim.new(0, 12),
++		}),
++		-- GitHub/Card.luau draws the animated card in here.
++		Card = e("Frame", {
++			Size = UDim2.fromScale(1, 0),
++			AutomaticSize = Enum.AutomaticSize.Y,
++			BackgroundTransparency = 1,
++			ClipsDescendants = true,
++			LayoutOrder = 0,
++			[Roact.Ref] = self.cardHost,
++		}),
++	}
++	for index, item in Window.view() do
++		content[item.id] = e(KINDS[item.kind], {
++			item = item,
++			layoutOrder = index,
++			transparency = self.props.transparency,
++		})
++	end
++
++	return Roact.createFragment({
++		Navbar = e(Navbar, {
++			onBack = self.props.onBack,
++			transparency = self.props.transparency,
++		}),
++		Content = e(ScrollingFrame, {
++			size = UDim2.new(1, 0, 1, -47),
++			position = UDim2.new(0, 0, 0, 47),
++			contentSize = self.contentSize,
++			transparency = self.props.transparency,
++		}, content),
++		Padding = e("UIPadding", {
++			PaddingLeft = UDim.new(0, 8),
++			PaddingRight = UDim.new(0, 8),
++		}),
++	})
++end
++
++return GitHubPage
+diff --git a/plugin/src/App/StatusPages/NotConnected.lua b/plugin/src/App/StatusPages/NotConnected.lua
+index aabf764..cf1b85d 100644
+--- a/plugin/src/App/StatusPages/NotConnected.lua
++++ b/plugin/src/App/StatusPages/NotConnected.lua
+@@ -124,11 +124,23 @@ function NotConnectedPage:render()
+ 				}),
+ 			}),
+ 
++			GitHub = e(TextButton, {
++				text = "GitHub",
++				style = "Bordered",
++				transparency = self.props.transparency,
++				layoutOrder = 2,
++				onClick = self.props.onOpenGitHub,
++			}, {
++				Tip = e(Tooltip.Trigger, {
++					text = "Sync scripts with a GitHub repository",
++				}),
++			}),
++
+ 			Connect = e(TextButton, {
+ 				text = "Connect",
+ 				style = "Solid",
+ 				transparency = self.props.transparency,
+-				layoutOrder = 2,
++				layoutOrder = 3,
+ 				onClick = self.props.onConnect,
+ 			}, {
+ 				Tip = e(Tooltip.Trigger, {
+diff --git a/plugin/src/App/StatusPages/init.lua b/plugin/src/App/StatusPages/init.lua
+index 111c9c5..74b4630 100644
+--- a/plugin/src/App/StatusPages/init.lua
++++ b/plugin/src/App/StatusPages/init.lua
+@@ -1,6 +1,7 @@
+ return {
+ 	NotConnected = require(script.NotConnected),
+ 	Settings = require(script.Settings),
++	GitHub = require(script.GitHub),
+ 	Connecting = require(script.Connecting),
+ 	Confirming = require(script.Confirming),
+ 	Connected = require(script.Connected),
+diff --git a/plugin/src/App/init.lua b/plugin/src/App/init.lua
+index e6e4dee..5e74edc 100644
+--- a/plugin/src/App/init.lua
++++ b/plugin/src/App/init.lua
+@@ -40,12 +40,15 @@ local StatusPages = require(script.StatusPages)
+ local AppStatus = strict("AppStatus", {
+ 	NotConnected = "NotConnected",
+ 	Settings = "Settings",
++	GitHub = "GitHub",
+ 	Connecting = "Connecting",
+ 	Confirming = "Confirming",
+ 	Connected = "Connected",
+ 	Error = "Error",
+ })
+ 
++local GitHubWindow = require(Rojo.GitHub.Window)
++
+ local e = Roact.createElement
+ 
+ local App = Roact.Component:extend("App")
+@@ -138,6 +141,32 @@ function App:init()
+ 	})
+ 
+ 	if RunService:IsEdit() then
++		GitHubWindow.start(self.props.plugin, {
++			rojoConnected = function()
++				return self.serveSession ~= nil
++			end,
++			quiet = function()
++				return not Settings:get("showNotifications")
++			end,
++			windowOpen = function()
++				return self.state.guiEnabled == true and self.state.appStatus == AppStatus.NotConnected
++			end,
++			openPage = function()
++				if self.serveSession == nil then
++					self:setState({ appStatus = AppStatus.GitHub, guiEnabled = true })
++				end
++			end,
++			notify = function(text)
++				if self.dismissGitHubNotice then
++					self.dismissGitHubNotice()
++					self.dismissGitHubNotice = nil
++				end
++				if text ~= "" then
++					self.dismissGitHubNotice = self:addNotification({ text = text, timeout = 15 })
++				end
++			end,
++		})
++
+ 		self:checkForUpdates()
+ 
+ 		self:startSyncReminderPolling()
+@@ -619,6 +648,8 @@ function App:startSession()
+ 		return
+ 	end
+ 
++	self.hadChanges = false
++
+ 	local host, port = self:getHostAndPort()
+ 
+ 	local baseUrl = if string.find(host, "^https?://")
+@@ -638,12 +669,25 @@ function App:startSession()
+ 	end)
+ 
+ 	self.cleanupPrecommit = serveSession:hookPrecommit(function(patch, instanceMap)
+-		-- Build new tree for patch
++		-- Build new tree for patch. Rojo sends every saved file by itself, so keep listing
++		-- the ones before it until all of them have reached GitHub.
++		self.keepChanges = self.hadChanges
++			and (GitHubWindow.unsent() or DateTime.now().UnixTimestamp - self.state.patchData.timestamp < 2)
++		local tree = PatchTree.build(patch, instanceMap, { "Property", "Old", "New" })
++		if self.keepChanges and self.state.patchTree then
++			PatchTree.merge(tree, self.state.patchTree)
++		end
++		if not PatchSet.isEmpty(patch) then
++			self.hadChanges = true
++		end
+ 		self:setState({
+-			patchTree = PatchTree.build(patch, instanceMap, { "Property", "Old", "New" }),
++			patchTree = tree,
+ 		})
+ 	end)
+ 	self.cleanupPostcommit = serveSession:hookPostcommit(function(patch, instanceMap, unappliedPatch)
++		if not PatchSet.isEmpty(patch) then
++			GitHubWindow.folderChanged()
++		end
+ 		local now = DateTime.now().UnixTimestamp
+ 		self:setState(function(prevState)
+ 			local oldPatchData = prevState.patchData
+@@ -657,8 +701,8 @@ function App:startSession()
+ 				-- Keep existing patch info, but use new timestamp
+ 				newPatchData.patch = oldPatchData.patch
+ 				newPatchData.unapplied = oldPatchData.unapplied
+-			elseif now - oldPatchData.timestamp < 2 then
+-				-- Patches that apply in the same second are combined for human clarity
++			elseif self.keepChanges then
++				-- Patches that belong together are combined for human clarity
+ 				newPatchData.patch = PatchSet.assign(PatchSet.newEmpty(), oldPatchData.patch, patch)
+ 				newPatchData.unapplied = PatchSet.assign(PatchSet.newEmpty(), oldPatchData.unapplied, unappliedPatch)
+ 			end
+@@ -751,6 +795,10 @@ function App:startSession()
+ 		end
+ 
+ 		local confirmationBehavior = Settings:get("confirmationBehavior")
++		if GitHubWindow.isOn() then
++			-- The folder may be older than Studio, so always show the first list.
++			confirmationBehavior = "Initial"
++		end
+ 		if confirmationBehavior == "Initial" then
+ 			-- Only confirm if we haven't synced this project yet this session
+ 			if self.knownProjects[serverInfo.projectName] then
+@@ -827,6 +875,9 @@ function App:startSession()
+ 	serveSession:start()
+ 
+ 	self.serveSession = serveSession
++	-- While a folder drives Studio, Team Sync uploads that same folder, so the
++	-- plugin's own GitHub sync waits until Rojo disconnects.
++	GitHubWindow.rojoStarted()
+ end
+ 
+ function App:endSession()
+@@ -879,8 +930,8 @@ function App:render()
+ 
+ 					initDockState = Enum.InitialDockState.Right,
+ 					overridePreviousState = false,
+-					floatingSize = Vector2.new(320, 210),
+-					minimumSize = Vector2.new(300, 210),
++					floatingSize = Vector2.new(380, 210),
++					minimumSize = Vector2.new(365, 210), -- room for three buttons
+ 
+ 					zIndexBehavior = Enum.ZIndexBehavior.Sibling,
+ 
+@@ -908,6 +959,12 @@ function App:render()
+ 							self:startSession()
+ 						end,
+ 
++						onOpenGitHub = function()
++							self:setState({
++								appStatus = AppStatus.GitHub,
++							})
++						end,
++
+ 						onNavigateSettings = function()
+ 							self.backPage = AppStatus.NotConnected
+ 							self:setState({
+@@ -916,6 +973,17 @@ function App:render()
+ 						end,
+ 					}),
+ 
++					GitHubPage = createPageElement(AppStatus.GitHub, {
++						onBack = function()
++							self:setState({
++								appStatus = if self.serveSession ~= nil
++										and self.serveSession:getStatus() == ServeSession.Status.Connected
++									then AppStatus.Connected
++									else AppStatus.NotConnected,
++							})
++						end,
++					}),
++
+ 					ConfirmingPage = createPageElement(AppStatus.Confirming, {
+ 						confirmData = self.state.confirmData,
+ 						patchTree = self.state.patchTree,
+@@ -947,6 +1015,12 @@ function App:render()
+ 							self:endSession()
+ 						end,
+ 
++						onOpenGitHub = function()
++							self:setState({
++								appStatus = AppStatus.GitHub,
++							})
++						end,
++
+ 						onNavigateSettings = function()
+ 							self.backPage = AppStatus.Connected
+ 							self:setState({
+diff --git a/plugin/src/PatchTree.lua b/plugin/src/PatchTree.lua
+index 37deae1..a03d24f 100644
+--- a/plugin/src/PatchTree.lua
++++ b/plugin/src/PatchTree.lua
+@@ -535,4 +535,23 @@ function PatchTree.updateMetadata(tree, patch, instanceMap, unappliedPatch)
+ 	return tree
+ end
+ 
++-- Adds what `older` lists to `tree`, which wins where both have the same instance
++function PatchTree.merge(tree, older)
++	older:forEach(function(node)
++		local existing = tree:getNode(node.id)
++		if existing then
++			if existing.patchType == nil then
++				for _, key in { "patchType", "changeInfo", "changeList", "isWarning" } do
++					existing[key] = node[key]
++				end
++			end
++			return
++		end
++		local props = table.clone(node)
++		props.children, props.parentId = nil, nil
++		tree:addNode(node.parentId, props)
++	end)
++	return tree
++end
++
+ return PatchTree

@@ -1,0 +1,10 @@
+{
+  "name": "GitHub Sync test place",
+  "tree": {
+    "$className": "DataModel",
+    "ServerStorage": {
+      "GitHubSync": { "$path": "../src" },
+      "GitHubSyncTests": { "$path": "Tests.luau" }
+    }
+  }
+}

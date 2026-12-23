@@ -1,0 +1,6 @@
+*.bat text eol=crlf
+*.sh text eol=lf
+*.command text eol=lf
+*.patch text eol=lf
+*.mjs text eol=lf
+*.luau text eol=lf
