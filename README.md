@@ -89,6 +89,36 @@ folder. To be asked first, run the command above without `--yes`.
 
 Already have a Rojo project on GitHub? Start at step 2.
 
+## Working as a team
+
+Two or more people can work on the same game, and everyone ends up with the same scripts.
+Say Alex and Sam both use the plugin, connected to the same repository:
+
+1. Alex edits a script. About 3 seconds after Alex stops typing, it uploads to GitHub.
+2. Sam's plugin looks at GitHub every 6 seconds, so it notices soon after.
+3. A card appears in Sam's Studio with Alex's Roblox avatar and the scripts that changed.
+4. Sam presses **Sync** and the changes go into Sam's Studio. The card ticks off each place as
+   they arrive. **Always sync** stops it asking until Studio closes.
+
+It works the same the other way round.
+
+| How you work | What happens |
+| --- | --- |
+| **Together in one Team Create place** | Roblox already shows you each other's edits. The plugin uploads them to GitHub, and having it open on both computers does not cause clashes. |
+| **In separate copies of the place** | Changes travel through GitHub, and the card asks before they go into your Studio. If the project file lists `servePlaceIds`, add each copy's place ID. |
+| **In a code editor, with Start Rojo + GitHub** | Teammates' changes come into your folder within about 10 seconds, **without asking**, and Rojo passes them to Studio. |
+
+You can mix these: one person can write in VS Code while another edits in Studio.
+
+**If you both edit the same script**, changes to different parts are combined. If you changed the
+same lines, the second person is asked which version to keep, and the other one can
+still be found in the repository's history or on a backup branch.
+
+**To add someone**, invite them as a collaborator on the GitHub repository. They install the plugin
+and connect with their own token. Never share yours.
+
+Only scripts travel this way. Parts, models and UI need Team Create.
+
 ## How it works
 
 ```mermaid

@@ -151,5 +151,10 @@ try {
 	console.log("\nAll passed");
 } finally {
 	for (const child of children) child.kill("SIGKILL");
-	fs.rmSync(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+	try {
+		fs.rmSync(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+	} catch (error) {
+		// Windows can hold a stopped program's folder for a while. The results still stand.
+		console.log(`Could not delete ${base}: ${error.code}`);
+	}
 }
