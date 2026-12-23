@@ -151,5 +151,5 @@ try {
 	console.log("\nAll passed");
 } finally {
 	for (const child of children) child.kill("SIGKILL");
-	fs.rmSync(base, { recursive: true, force: true });
+	fs.rmSync(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 }
