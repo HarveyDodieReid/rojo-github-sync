@@ -59,6 +59,8 @@ If the same lines clash, sharing pauses for the person who uploaded second. They
   in Studio are not; use Roblox Team Create for those.
 - Edit scripts in a code editor. Script edits made in Studio are not uploaded, and
   Rojo can overwrite them.
+- Two people can press Connect in one Team Create place if both have the Rojo + GitHub plugin
+  and both started Rojo through Team Sync.
 - Leave Rojo's Two-Way Sync off when several people share one Team Create place.
 - Every save goes to everyone, including unfinished code. Save when it runs.
 

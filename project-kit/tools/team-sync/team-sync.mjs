@@ -299,7 +299,17 @@ function listenForStudio() {
 				nudged = sha;
 				lastFetch = 0; // the plugin is waiting for it, so look now
 			}
-			body = { git: git(["config", "user.name"]).out.trim(), link, has, conflict: conflict !== null, rojo: opts.rojo, recent, problem: lastWarning };
+			// The plugin asks this before connecting beside a teammate: is their newest
+			// work here? Look now instead of trusting a check from seconds ago.
+			let ready = false;
+			if (url.searchParams.get("fresh") === "1") {
+				lastFetch = 0;
+				safely(tick);
+				safely(() => {
+					ready = lastFetch > 0 && !lastWarning.startsWith("Offline") && !conflict && (!hasRef(remoteRef()) || count(`HEAD..${remoteRef()}`) === 0);
+				});
+			}
+			body = { ready, git: git(["config", "user.name"]).out.trim(), link, has, conflict: conflict !== null, rojo: opts.rojo, recent, problem: lastWarning };
 			try {
 				body.pending = unsentPlaces();
 			} catch {

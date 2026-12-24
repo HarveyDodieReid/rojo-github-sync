@@ -10,6 +10,7 @@ local StudioService = game:GetService("StudioService")
 local Engine = require(script.Parent.Engine)
 local Card = require(script.Parent.Card)
 local GitHub = require(script.Parent.GitHub)
+local Team = require(script.Parent.Team)
 
 -- Studio silently drops names with a dot in them, both here and inside saved
 -- tables. File paths have dots, so the place's record is saved as JSON text.
@@ -126,6 +127,8 @@ local function setSync(new: Sync)
 		and new.checked == sync.checked
 		and table.concat(new.places, "\n") == table.concat(sync.places, "\n")
 	sync = new
+	-- Teammates may only connect beside me while my work reaches GitHub
+	Team.uploadsTo(if new.link ~= "" then new.link else nil)
 	if not same then
 		for _, watcher in table.clone(watchers) do
 			task.spawn(watcher, new)
@@ -177,6 +180,16 @@ local function checkSync()
 		new.state, new.text = "syncing", "Checking GitHub"
 	end
 	setSync(new)
+end
+
+--- Connects to a place teammates may be connected to. Returns why not, if it cannot.
+function Window.joinTeam(): string?
+	return Team.join(function()
+		-- `fresh` makes Team Sync fetch and take in their newest work before answering
+		local found = callFolder("GET", "/status?fresh=1")
+		task.wait(1) -- Rojo needs a moment to read the files that just arrived
+		return found
+	end, sameRepository)
 end
 
 function Window.sync(): Sync

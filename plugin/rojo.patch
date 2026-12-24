@@ -681,10 +681,17 @@ index 111c9c5..74b4630 100644
  	Confirming = require(script.Confirming),
  	Connected = require(script.Connected),
 diff --git a/plugin/src/App/init.lua b/plugin/src/App/init.lua
-index e6e4dee..5e74edc 100644
+index e6e4dee..15b6e33 100644
 --- a/plugin/src/App/init.lua
 +++ b/plugin/src/App/init.lua
-@@ -40,12 +40,15 @@ local StatusPages = require(script.StatusPages)
+@@ -1,6 +1,5 @@
+ local ChangeHistoryService = game:GetService("ChangeHistoryService")
+ local Players = game:GetService("Players")
+-local ServerStorage = game:GetService("ServerStorage")
+ local RunService = game:GetService("RunService")
+ 
+ local Rojo = script:FindFirstAncestor("Rojo")
+@@ -40,12 +39,16 @@ local StatusPages = require(script.StatusPages)
  local AppStatus = strict("AppStatus", {
  	NotConnected = "NotConnected",
  	Settings = "Settings",
@@ -696,6 +703,7 @@ index e6e4dee..5e74edc 100644
  })
  
 +local GitHubWindow = require(Rojo.GitHub.Window)
++local Team = require(Rojo.GitHub.Team)
 +
  local e = Roact.createElement
  
@@ -733,7 +741,112 @@ index e6e4dee..5e74edc 100644
  		self:checkForUpdates()
  
  		self:startSyncReminderPolling()
-@@ -619,6 +648,8 @@ function App:startSession()
+@@ -321,71 +350,6 @@ function App:getHostAndPort()
+ 	return if #host > 0 then host else Config.defaultHost, if #port > 0 then port else Config.defaultPort
+ end
+ 
+-function App:isSyncLockAvailable()
+-	if #Players:GetPlayers() == 0 then
+-		-- Team Create is not active, so no one can be holding the lock
+-		return true
+-	end
+-
+-	local lock = ServerStorage:FindFirstChild("__Rojo_SessionLock")
+-	if not lock then
+-		-- No lock is made yet, so it is available
+-		return true
+-	end
+-
+-	if lock.Value and lock.Value ~= Players.LocalPlayer and lock.Value.Parent then
+-		-- Someone else is holding the lock
+-		return false, lock.Value
+-	end
+-
+-	-- The lock exists, but is not claimed
+-	return true
+-end
+-
+-function App:claimSyncLock()
+-	if #Players:GetPlayers() == 0 then
+-		Log.trace("Skipping sync lock because this isn't in Team Create")
+-		return true
+-	end
+-
+-	local isAvailable, priorOwner = self:isSyncLockAvailable()
+-	if not isAvailable then
+-		Log.trace("Skipping sync lock because it is already claimed")
+-		return false, priorOwner
+-	end
+-
+-	local lock = ServerStorage:FindFirstChild("__Rojo_SessionLock")
+-	if not lock then
+-		lock = Instance.new("ObjectValue")
+-		lock.Name = "__Rojo_SessionLock"
+-		lock.Archivable = false
+-		lock.Value = Players.LocalPlayer
+-		lock.Parent = ServerStorage
+-		Log.trace("Created and claimed sync lock")
+-		return true
+-	end
+-
+-	lock.Value = Players.LocalPlayer
+-	Log.trace("Claimed existing sync lock")
+-	return true
+-end
+-
+-function App:releaseSyncLock()
+-	local lock = ServerStorage:FindFirstChild("__Rojo_SessionLock")
+-	if not lock then
+-		Log.trace("No sync lock found, assumed released")
+-		return
+-	end
+-
+-	if lock.Value == Players.LocalPlayer then
+-		lock.Value = nil
+-		Log.trace("Released sync lock")
+-		return
+-	end
+-
+-	Log.trace("Could not relase sync lock because it is owned by {}", lock.Value)
+-end
+-
+ function App:findActiveServer()
+ 	local host, port = self:getHostAndPort()
+ 	local baseUrl = if string.find(host, "^https?://")
+@@ -438,7 +402,7 @@ function App:checkSyncReminder()
+ 		return
+ 	end
+ 
+-	if self.serveSession ~= nil or not self:isSyncLockAvailable() then
++	if self.serveSession ~= nil or Team.isAnyoneElse() then
+ 		-- Already syncing or cannot sync, no reason to remind
+ 		return
+ 	end
+@@ -601,10 +565,19 @@ function App:useRunningConnectionInfo()
+ end
+ 
+ function App:startSession()
+-	local claimedLock, priorOwner = self:claimSyncLock()
+-	if not claimedLock then
+-		local msg = string.format("Could not sync because user '%s' is already syncing", tostring(priorOwner))
+-
++	if self.joining then
++		return
++	end
++	self.joining = true
++	if Team.isAnyoneElse() then
++		self:setState({
++			appStatus = AppStatus.Connecting,
++			connectingText = "Checking that your folder is up to date...",
++		})
++	end
++	local msg = GitHubWindow.joinTeam()
++	self.joining = false
++	if msg then
+ 		Log.warn(msg)
+ 		self:addNotification({
+ 			text = msg,
+@@ -619,6 +592,8 @@ function App:startSession()
  		return
  	end
  
@@ -742,7 +855,7 @@ index e6e4dee..5e74edc 100644
  	local host, port = self:getHostAndPort()
  
  	local baseUrl = if string.find(host, "^https?://")
-@@ -638,12 +669,25 @@ function App:startSession()
+@@ -638,12 +613,25 @@ function App:startSession()
  	end)
  
  	self.cleanupPrecommit = serveSession:hookPrecommit(function(patch, instanceMap)
@@ -770,7 +883,7 @@ index e6e4dee..5e74edc 100644
  		local now = DateTime.now().UnixTimestamp
  		self:setState(function(prevState)
  			local oldPatchData = prevState.patchData
-@@ -657,8 +701,8 @@ function App:startSession()
+@@ -657,8 +645,8 @@ function App:startSession()
  				-- Keep existing patch info, but use new timestamp
  				newPatchData.patch = oldPatchData.patch
  				newPatchData.unapplied = oldPatchData.unapplied
@@ -781,7 +894,16 @@ index e6e4dee..5e74edc 100644
  				newPatchData.patch = PatchSet.assign(PatchSet.newEmpty(), oldPatchData.patch, patch)
  				newPatchData.unapplied = PatchSet.assign(PatchSet.newEmpty(), oldPatchData.unapplied, unappliedPatch)
  			end
-@@ -751,6 +795,10 @@ function App:startSession()
+@@ -701,7 +689,7 @@ function App:startSession()
+ 			})
+ 		elseif status == ServeSession.Status.Disconnected then
+ 			self.serveSession = nil
+-			self:releaseSyncLock()
++			Team.disconnect()
+ 			self:clearRunningConnectionInfo()
+ 			self:setState({
+ 				patchData = {
+@@ -751,6 +739,10 @@ function App:startSession()
  		end
  
  		local confirmationBehavior = Settings:get("confirmationBehavior")
@@ -792,7 +914,7 @@ index e6e4dee..5e74edc 100644
  		if confirmationBehavior == "Initial" then
  			-- Only confirm if we haven't synced this project yet this session
  			if self.knownProjects[serverInfo.projectName] then
-@@ -827,6 +875,9 @@ function App:startSession()
+@@ -827,6 +819,9 @@ function App:startSession()
  	serveSession:start()
  
  	self.serveSession = serveSession
@@ -802,7 +924,7 @@ index e6e4dee..5e74edc 100644
  end
  
  function App:endSession()
-@@ -879,8 +930,8 @@ function App:render()
+@@ -879,8 +874,8 @@ function App:render()
  
  					initDockState = Enum.InitialDockState.Right,
  					overridePreviousState = false,
@@ -813,7 +935,7 @@ index e6e4dee..5e74edc 100644
  
  					zIndexBehavior = Enum.ZIndexBehavior.Sibling,
  
-@@ -908,6 +959,12 @@ function App:render()
+@@ -908,6 +903,12 @@ function App:render()
  							self:startSession()
  						end,
  
@@ -826,7 +948,7 @@ index e6e4dee..5e74edc 100644
  						onNavigateSettings = function()
  							self.backPage = AppStatus.NotConnected
  							self:setState({
-@@ -916,6 +973,17 @@ function App:render()
+@@ -916,6 +917,17 @@ function App:render()
  						end,
  					}),
  
@@ -844,7 +966,7 @@ index e6e4dee..5e74edc 100644
  					ConfirmingPage = createPageElement(AppStatus.Confirming, {
  						confirmData = self.state.confirmData,
  						patchTree = self.state.patchTree,
-@@ -947,6 +1015,12 @@ function App:render()
+@@ -947,6 +959,12 @@ function App:render()
  							self:endSession()
  						end,
  
@@ -857,6 +979,91 @@ index e6e4dee..5e74edc 100644
  						onNavigateSettings = function()
  							self.backPage = AppStatus.Connected
  							self:setState({
+diff --git a/plugin/src/InstanceMap.lua b/plugin/src/InstanceMap.lua
+index 250f41e..8be6d1e 100644
+--- a/plugin/src/InstanceMap.lua
++++ b/plugin/src/InstanceMap.lua
+@@ -20,6 +20,13 @@ function InstanceMap.new(onInstanceChanged)
+ 		-- A map from instances to IDs.
+ 		fromInstances = {},
+ 
++		-- Where each instance was when it was added, to find what replaced it.
++		parents = {},
++
++		-- Set in Team Create: another person's Rojo may have made an instance
++		-- before this one hears about it, so use that one and not a second copy.
++		adopt = false,
++
+ 		-- A set of all instances that updates should be paused for. This set
+ 		-- should generally be empty, and will be filled by pauseInstance
+ 		-- temporarily.
+@@ -87,9 +94,50 @@ function InstanceMap:insert(id, instance)
+ 
+ 	self.fromIds[id] = instance
+ 	self.fromInstances[instance] = id
++	self.parents[instance] = instance.Parent
+ 	self:__connectSignals(instance)
+ end
+ 
++--[[
++	Finds a child that this map does not know, which a teammate's Rojo made.
++]]
++function InstanceMap:findUnknownChild(parent, name, className)
++	if not self.adopt or parent == nil then
++		return nil
++	end
++	for _, child in parent:GetChildren() do
++		local ok, matches = pcall(function()
++			return child.Name == name and (className == nil or child.ClassName == className)
++		end)
++		if ok and matches and self.fromInstances[child] == nil then
++			return child
++		end
++	end
++	return nil
++end
++
++--[[
++	Gets an instance by ID. When a teammate's Rojo swapped it for a new one, as it
++	does when a script becomes a folder, this moves the ID over to the new one.
++]]
++function InstanceMap:getCurrent(id)
++	local instance = self.fromIds[id]
++	if not self.adopt or instance == nil or instance == game or instance.Parent ~= nil then
++		return instance
++	end
++	local parent = self.parents[instance]
++	if parent ~= nil and parent ~= game and parent.Parent == nil then
++		local parentId = self.fromInstances[parent]
++		parent = if parentId ~= nil then self:getCurrent(parentId) else nil
++	end
++	local replacement = self:findUnknownChild(parent, instance.Name)
++	if replacement == nil then
++		return instance
++	end
++	self:insert(id, replacement)
++	return replacement
++end
++
+ function InstanceMap:removeId(id)
+ 	local instance = self.fromIds[id]
+ 
+@@ -97,6 +145,7 @@ function InstanceMap:removeId(id)
+ 		self:__disconnectSignals(instance)
+ 		self.fromIds[id] = nil
+ 		self.fromInstances[instance] = nil
++		self.parents[instance] = nil
+ 	end
+ end
+ 
+@@ -107,6 +156,7 @@ function InstanceMap:removeInstance(instance)
+ 	if id ~= nil then
+ 		self.fromInstances[instance] = nil
+ 		self.fromIds[id] = nil
++		self.parents[instance] = nil
+ 	end
+ end
+ 
 diff --git a/plugin/src/PatchTree.lua b/plugin/src/PatchTree.lua
 index 37deae1..a03d24f 100644
 --- a/plugin/src/PatchTree.lua
@@ -885,3 +1092,82 @@ index 37deae1..a03d24f 100644
 +end
 +
  return PatchTree
+diff --git a/plugin/src/Reconciler/applyPatch.lua b/plugin/src/Reconciler/applyPatch.lua
+index 8da223d..f50d403 100644
+--- a/plugin/src/Reconciler/applyPatch.lua
++++ b/plugin/src/Reconciler/applyPatch.lua
+@@ -59,7 +59,7 @@ local function applyPatch(instanceMap, patch)
+ 			virtualInstance = patch.added[id]
+ 		end
+ 
+-		local parentInstance = instanceMap.fromIds[virtualInstance.Parent]
++		local parentInstance = instanceMap:getCurrent(virtualInstance.Parent)
+ 
+ 		if parentInstance == nil then
+ 			-- This would be peculiar. If you create an instance with no
+@@ -81,7 +81,7 @@ local function applyPatch(instanceMap, patch)
+ 	end
+ 
+ 	for _, update in ipairs(patch.updated) do
+-		local instance = instanceMap.fromIds[update.id]
++		local instance = instanceMap:getCurrent(update.id)
+ 
+ 		if instance == nil then
+ 			-- We can't update an instance that doesn't exist.
+@@ -103,7 +103,7 @@ local function applyPatch(instanceMap, patch)
+ 		-- If the instance's className changed, we have a bumpy ride ahead while
+ 		-- we recreate this instance and move all of its children into the new
+ 		-- version atomically...ish.
+-		if update.changedClassName ~= nil then
++		if update.changedClassName ~= nil and update.changedClassName ~= instance.ClassName then
+ 			-- If the instance's name also changed, we'll do it here, since this
+ 			-- branch will skip the rest of the loop iteration.
+ 			local newName = update.changedName or instance.Name
+diff --git a/plugin/src/Reconciler/reify.lua b/plugin/src/Reconciler/reify.lua
+index de7725c..30467ea 100644
+--- a/plugin/src/Reconciler/reify.lua
++++ b/plugin/src/Reconciler/reify.lua
+@@ -44,7 +44,11 @@ function reifyInstanceInner(unappliedPatch, deferredRefs, instanceMap, virtualIn
+ 	-- Instance.new can fail if we're passing in something that can't be
+ 	-- created, like a service, something enabled with a feature flag, or
+ 	-- something that requires higher security than we have.
+-	local createSuccess, instance = pcall(Instance.new, virtualInstance.ClassName)
++	local adopted = instanceMap:findUnknownChild(parentInstance, virtualInstance.Name, virtualInstance.ClassName)
++	local createSuccess, instance = true, adopted
++	if not adopted then
++		createSuccess, instance = pcall(Instance.new, virtualInstance.ClassName)
++	end
+ 
+ 	if not createSuccess then
+ 		addAllToPatch(unappliedPatch, virtualInstances, id)
+@@ -96,7 +100,9 @@ function reifyInstanceInner(unappliedPatch, deferredRefs, instanceMap, virtualIn
+ 		reifyInstanceInner(unappliedPatch, deferredRefs, instanceMap, virtualInstances, childId, instance)
+ 	end
+ 
+-	instance.Parent = parentInstance
++	if not adopted then
++		instance.Parent = parentInstance
++	end
+ 	instanceMap:insert(id, instance)
+ end
+ 
+diff --git a/plugin/src/ServeSession.lua b/plugin/src/ServeSession.lua
+index 529d522..1756ac7 100644
+--- a/plugin/src/ServeSession.lua
++++ b/plugin/src/ServeSession.lua
+@@ -14,6 +14,7 @@ local Timer = require(script.Parent.Timer)
+ local ChangeBatcher = require(script.Parent.ChangeBatcher)
+ local encodePatchUpdate = require(script.Parent.ChangeBatcher.encodePatchUpdate)
+ local InstanceMap = require(script.Parent.InstanceMap)
++local Team = require(script:FindFirstAncestor("Rojo").GitHub.Team)
+ local PatchSet = require(script.Parent.PatchSet)
+ local Reconciler = require(script.Parent.Reconciler)
+ local strict = require(script.Parent.strict)
+@@ -83,6 +84,7 @@ function ServeSession.new(options)
+ 	end
+ 
+ 	local instanceMap = InstanceMap.new(onInstanceChanged)
++	instanceMap.adopt = Team.isTeamCreate()
+ 	local changeBatcher = ChangeBatcher.new(instanceMap, onChangesFlushed)
+ 	local reconciler = Reconciler.new(instanceMap)
+ 

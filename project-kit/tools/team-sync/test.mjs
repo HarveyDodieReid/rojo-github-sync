@@ -135,6 +135,18 @@ try {
 	await until("my own Studio edits do not ask", () => read("bob", "A.luau").includes("own Studio"));
 	await until("(and reach the other developer)", () => read("ann", "A.luau").includes("own Studio"));
 
+	// Joining a teammate who is connected to Rojo: only with their newest work here.
+	const ready = async () => (await (await call("GET", "/status?fresh=1", studio)).json()).ready;
+	assert.equal(await ready(), true);
+	edit("ann", "A.luau", "v15 = 15", "v15 = 1500");
+	await until("a teammate's edit is uploaded", () => git(hub, "show", "main:src/A.luau").includes("1500"));
+	assert.equal(await ready(), false);
+	await call("POST", "/sync", studio);
+	await until("and arrives after a yes", () => read("bob", "A.luau").includes("1500"));
+	assert.equal(await ready(), true);
+	assert.equal((await (await call("GET", "/status", studio)).json()).ready, false);
+	console.log("ok  the plugin hears whether this folder is up to date");
+
 	edit("ann", "A.luau", "v7 = 7", "v7 = 700");
 	await stop(ann);
 	if (process.platform === "win32") {

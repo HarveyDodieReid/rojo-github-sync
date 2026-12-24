@@ -108,6 +108,12 @@ It works the same the other way round.
 | **In separate copies of the place** | Changes travel through GitHub, and the card asks before they go into your Studio. If the project file lists `servePlaceIds`, add each copy's place ID. |
 | **In a code editor, with Start Rojo + GitHub** | Teammates' changes come into your folder within about 10 seconds, **without asking**, and Rojo passes them to Studio. |
 
+**Two people can be connected to Rojo in the same Team Create place.** Ordinary Rojo allows
+one at a time ("user is already syncing"). Here, both can connect as long as each has this plugin
+and runs **Start Rojo + GitHub**. If your folder is missing a teammate's newest scripts, or either of
+you runs plain `rojo serve`, the second person is told why and what to do, because connecting then
+could put old scripts over the other person's work.
+
 You can mix these: one person can write in VS Code while another edits in Studio.
 
 **If you both edit the same script**, changes to different parts are combined. If you changed the

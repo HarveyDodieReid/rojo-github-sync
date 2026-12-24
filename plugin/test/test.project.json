@@ -4,7 +4,9 @@
     "$className": "DataModel",
     "ServerStorage": {
       "GitHubSync": { "$path": "../src" },
-      "GitHubSyncTests": { "$path": "Tests.luau" }
+      "GitHubSyncTests": { "$path": "Tests.luau" },
+      "Rojo": { "$path": "../build/plugin.project.json" },
+      "TeamTests": { "$path": "TeamTests.luau" }
     }
   }
 }
